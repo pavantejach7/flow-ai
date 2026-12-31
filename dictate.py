@@ -476,6 +476,13 @@ STREAM_WATCHDOG_SECONDS = 2.0   # Idle-loop check interval for a dead microphone
 STREAM_RETRY_SECONDS = 15       # Back off this long after a failed reopen (mic truly unavailable).
 
 
+def refresh_portaudio(sd):
+    """Re-initialise PortAudio so it sees the current audio devices (safe with no open streams)."""
+    sd._terminate()
+    sd._initialize()
+    LOG.info("PortAudio re-initialised; default input: %s", sd.query_devices(kind="input")["name"])
+
+
 def stream_is_stale(last_callback, now, threshold=STREAM_STALE_SECONDS):
     """True when the audio callback has not fired for `threshold` seconds.
 
@@ -615,14 +622,21 @@ def run_live(cfg, services, stop, indicator=None):
     listener = keyboard.Listener(on_press=lambda k: key_event(k, True), on_release=lambda k: key_event(k, False))
     stream = [None]
 
-    def open_stream():
-        """(Re)open the microphone stream; Core Audio drops it after sleep or device changes."""
+    def open_stream(reinit=False):
+        """(Re)open the microphone stream; Core Audio drops it after sleep or device changes.
+
+        PortAudio caches the device list when it initialises, so after headphones or an
+        external mic come or go a reopen can fail with "Internal PortAudio error" (-9986)
+        forever. `reinit` tears PortAudio down and re-initialises it to refresh that list.
+        """
         if stream[0] is not None:
             try:
                 stream[0].close()
             except Exception as exc:  # The old stream is already dead; nothing to salvage.
                 LOG.debug("Closing stale stream failed: %s", exc)
             stream[0] = None
+        if reinit:
+            refresh_portaudio(sd)
         stream[0] = sd.InputStream(samplerate=16000, channels=1, dtype="int16", blocksize=320,
                                    device=cfg["audio"]["device"] or None, callback=callback)
         stream[0].start()
@@ -647,10 +661,14 @@ def run_live(cfg, services, stop, indicator=None):
                     " (watchdog)" if background else "")
         try:
             open_stream()
-        except Exception as exc:
-            retry_after[0] = time.monotonic() + STREAM_RETRY_SECONDS
-            LOG.error("Could not reopen microphone: %s; retrying in %ds", exc, STREAM_RETRY_SECONDS)
-            return False
+        except Exception as first:
+            LOG.warning("Reopen failed (%s); refreshing PortAudio's device list and retrying", first)
+            try:
+                open_stream(reinit=True)
+            except Exception as exc:
+                retry_after[0] = time.monotonic() + STREAM_RETRY_SECONDS
+                LOG.error("Could not reopen microphone: %s; retrying in %ds", exc, STREAM_RETRY_SECONDS)
+                return False
         if background:
             # A reopen can "succeed" while the Mac is asleep or the mic is suspended and still deliver
             # no audio; do not churn every watchdog tick. A real press still retries immediately.

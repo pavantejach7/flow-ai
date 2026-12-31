@@ -643,5 +643,14 @@ class OverlayRunnerTests(unittest.TestCase):
 
 
 
+
+class PortAudioRefreshTests(unittest.TestCase):
+    def test_refresh_terminates_then_initialises(self):
+        sd = Mock()
+        sd.query_devices.return_value = {"name": "Built-in Mic"}
+        d.refresh_portaudio(sd)
+        self.assertEqual([c[0] for c in sd.method_calls[:2]], ["_terminate", "_initialize"])
+
+
 if __name__ == "__main__":
     unittest.main()
