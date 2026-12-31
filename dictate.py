@@ -579,6 +579,8 @@ def run_live(cfg, services, stop, indicator=None):
                 state["chunks"] = []
             sound(cfg, "stop")
             if event == "limit":
+                if not chunks:
+                    return busy, pending  # Option was released just before the cap; release already handled it.
                 LOG.warning("Recording reached max_seconds")
             if not chunks:
                 LOG.warning("No audio received during hold; microphone stream will be reopened on next press")
@@ -727,10 +729,15 @@ def _run_live_with_overlay(cfg, services, stop):
 
     # Poll stop (set by SIGTERM/SIGINT) so the event loop exits cleanly.
     def _poll_stop():
-        if stop.is_set():
-            AppHelper.stopEventLoop()
-        else:
-            AppHelper.callLater(0.2, _poll_stop)
+        # This chain also gives Python signal handlers (SIGTERM/SIGUSR1) a chance to run on the
+        # main thread, so it must never die: reschedule first, then check.
+        try:
+            if stop.is_set():
+                AppHelper.stopEventLoop()
+                return
+        except Exception as exc:
+            LOG.error("Stop poller error: %s", exc)
+        AppHelper.callLater(0.2, _poll_stop)
 
     # SIGUSR1 flashes the pill for 2 s: `kill -USR1 $(cat .run/dictate.pid)` checks the
     # indicator without speaking. Python runs the handler on the main thread the next time

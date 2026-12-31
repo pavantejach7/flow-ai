@@ -275,5 +275,51 @@ class FlashTests(unittest.TestCase):
         self.assertEqual(hidden, [True])
 
 
+class ShowVerifyTests(unittest.TestCase):
+    def _panel(self, onscreen_sequence):
+        calls = []
+        class FakeHelper:
+            @staticmethod
+            def callAfter(fn, *a): calls.append(("after", fn.__name__))
+            @staticmethod
+            def callLater(delay, fn, *a): calls.append(("later", fn.__name__, a))
+        panel = ov.OverlayPanel.__new__(ov.OverlayPanel)
+        panel._AppHelper = FakeHelper
+        panel.state = ov.IndicatorState(); panel._gen = 1; panel._visible = True
+        panel._panel = MagicMock()
+        panel.rebuilt = []
+        panel._rebuild_panel = lambda: panel.rebuilt.append(True)
+        seq = list(onscreen_sequence)
+        self._orig = ov.panel_is_onscreen
+        ov.panel_is_onscreen = lambda p: seq.pop(0)
+        self.addCleanup(lambda: setattr(ov, "panel_is_onscreen", self._orig))
+        return panel, calls
+
+    def test_show_schedules_verification(self):
+        panel, calls = self._panel([True])
+        panel._reposition = lambda: None; panel._start_timer = lambda: None
+        panel._show()
+        self.assertIn(("later", "_verify_onscreen", (1,)), calls)
+
+    def test_offscreen_panel_is_rebuilt_once(self):
+        panel, _ = self._panel([False, False])
+        panel._verify_onscreen(1)
+        self.assertEqual(panel.rebuilt, [True])
+        panel._verify_onscreen(1)          # still off-screen: no second rebuild (no loop)
+        self.assertEqual(panel.rebuilt, [True])
+
+    def test_onscreen_panel_is_left_alone(self):
+        panel, _ = self._panel([True])
+        panel._verify_onscreen(1)
+        self.assertEqual(panel.rebuilt, [])
+
+    def test_stale_or_hidden_verification_is_ignored(self):
+        panel, _ = self._panel([False])
+        panel._verify_onscreen(0)          # superseded generation
+        panel._visible = False
+        panel._verify_onscreen(1)          # hidden since
+        self.assertEqual(panel.rebuilt, [])
+
+
 if __name__ == "__main__":
     unittest.main()

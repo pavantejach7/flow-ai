@@ -72,7 +72,9 @@ all window updates are marshalled to the main thread. Each time it shows, the pi
 display under the mouse pointer (falling back to the main screen), so unplugging a monitor or moving to
 another display never leaves it stranded off-screen. When macOS reports a display-layout change (monitor
 plugged or unplugged, clamshell), Flow discards the panel and builds a fresh one, since a window created
-under an old layout can stay invisible. To check the pill without speaking, flash it for two seconds:
+under an old layout can stay invisible. After every show the overlay also asks the window server whether the
+panel is really on screen; if not, it logs `Indicator panel did not reach the screen` and rebuilds it once.
+If dictation works but the pill is missing, check `dictate.log` for that line and for `Display layout changed`. To check the pill without speaking, flash it for two seconds:
 
 ```bash
 kill -USR1 "$(cat .run/dictate.pid)"

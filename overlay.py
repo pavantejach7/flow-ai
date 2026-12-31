@@ -27,6 +27,22 @@ def pill_origin(screen_x, screen_y, screen_width, pill_width, bottom_margin=72.0
     return (screen_x + (screen_width - pill_width) / 2.0, screen_y + bottom_margin)
 
 
+SHOW_VERIFY_SECONDS = 0.25
+
+
+def panel_is_onscreen(panel):
+    """Ask the window server whether `panel` is on screen (ground truth, unlike isVisible)."""
+    try:
+        import Quartz
+        number = panel.windowNumber()
+        if number <= 0:
+            return False
+        info = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionIncludingWindow, number)
+        return bool(info) and bool(info[0].get("kCGWindowIsOnscreen"))
+    except Exception:
+        return True  # Cannot tell; assume fine rather than rebuild in a loop.
+
+
 def screen_under_point(screens, point):
     """Return the screen whose frame contains `point`, or None.
 
@@ -269,6 +285,24 @@ class OverlayPanel:
         self._reposition()
         self._start_timer()
         self._panel.orderFrontRegardless()
+        # Verify with the window server. A long-running process that has lived through many
+        # display changes can end up with a panel that orders "front" yet never reaches the screen.
+        self._AppHelper.callLater(SHOW_VERIFY_SECONDS, self._verify_onscreen, self._gen)
+
+    def _verify_onscreen(self, gen):
+        if gen != self._gen or not self._visible:
+            return  # Hidden or superseded in the meantime; nothing to verify.
+        if panel_is_onscreen(self._panel):
+            self._repaired = False
+            return
+        import logging
+        log = logging.getLogger("flow")
+        if getattr(self, "_repaired", False):
+            log.error("Indicator panel still off-screen after rebuild; giving up for this show")
+            return
+        log.warning("Indicator panel did not reach the screen; rebuilding it")
+        self._repaired = True
+        self._rebuild_panel()  # Re-shows (and re-verifies) because _visible is True.
 
     def _hide(self):
         self._visible = False
