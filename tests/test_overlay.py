@@ -331,5 +331,43 @@ class ThemeTests(unittest.TestCase):
         self.assertEqual(ov.error_background(ov.DEFAULT_BACKGROUND), (0.07, 0.04, 0.04))
 
 
+class BarModelTests(unittest.TestCase):
+    def test_silence_rests_at_floor(self):
+        self.assertEqual(ov.bar_targets([]), [ov.BAR_FLOOR] * ov.N_BARS)
+        self.assertEqual(ov.bar_targets([0.0] * 10), [ov.BAR_FLOOR] * ov.N_BARS)
+
+    def test_quiet_speech_still_fills_the_center_bar(self):
+        # rms 0.012 at gain 6 -> level 0.072: fixed scaling gave 7% height; AGC gives ~full height.
+        levels = [0.072] * 20
+        self.assertGreater(ov.bar_targets(levels)[ov.N_BARS // 2], 0.85)
+
+    def test_center_bar_is_tallest_for_steady_input(self):
+        bars = ov.bar_targets([0.5] * 20)
+        self.assertEqual(max(bars), bars[ov.N_BARS // 2])
+        self.assertLess(bars[0], bars[ov.N_BARS // 2])
+
+    def test_outer_bars_follow_older_samples(self):
+        levels = [0.0] * 20 + [1.0]          # a burst just now
+        bars = ov.bar_targets(levels)
+        self.assertGreater(bars[ov.N_BARS // 2], bars[0])
+
+    def test_smooth_rises_fast_and_falls_slow(self):
+        up = ov.smooth_bars([0.0], [1.0])[0]
+        down = ov.smooth_bars([1.0], [0.0])[0]
+        self.assertGreater(up, 0.5)
+        self.assertGreater(down, 0.5)      # fell only ~25%
+        self.assertAlmostEqual(ov.smooth_bars([0.3], [0.3])[0], 0.3)
+
+    def test_tick_bars_moves_toward_targets(self):
+        st = ov.IndicatorState()
+        for _ in range(20):
+            st.push_level(0.05)
+        first = st.tick_bars()[ov.N_BARS // 2]
+        for _ in range(10):
+            last = st.tick_bars()[ov.N_BARS // 2]
+        self.assertGreater(last, first)
+        self.assertTrue(all(0.0 <= b <= 1.0 for b in st.bars))
+
+
 if __name__ == "__main__":
     unittest.main()

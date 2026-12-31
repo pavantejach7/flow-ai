@@ -54,8 +54,9 @@ Latency on an M5 is about 0.7–1.0 s from key release to pasted text.
 
 ## Recording indicator
 
-While Option is held, a pill (200×48 pt) appears at the bottom center of the screen with a red live dot and
-a waveform of bars that follow the mic level (colors configurable, white pill with black bars by default); after release it shows three pulsing dots until the
+While Option is held, a compact pill (140×36 pt) appears at the bottom center of the screen with a red live dot and
+seven bars that grow up and down from the center with your voice. Bar height is normalised to your recent
+peak level (automatic gain), so quiet and loud speakers both fill the pill; `gain` only sets the starting scale; after release it shows three pulsing dots until the
 text is pasted, flashes red on an error, and hides when idle. It is a non-activating floating `NSPanel`
 (`overlay.py`) that ignores the mouse, joins every Space and sits over full-screen apps. Configure it in
 `config.toml`:

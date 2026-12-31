@@ -28,6 +28,41 @@ def pill_origin(screen_x, screen_y, screen_width, pill_width, bottom_margin=72.0
 
 
 SHOW_VERIFY_SECONDS = 0.25
+PILL_W, PILL_H = 140.0, 36.0           # Compact, Wispr-Flow-sized pill.
+N_BARS = 7
+BAR_WEIGHTS = (0.55, 0.75, 0.9, 1.0, 0.9, 0.75, 0.55)  # Center bar tallest, like Wispr Flow.
+BAR_FLOOR = 0.12                        # Resting bar height as a fraction of the available height.
+AGC_MIN_PEAK = 0.08                     # Below this recent peak, quiet speech is not stretched to full height.
+
+
+def bar_targets(levels, n=N_BARS, floor=BAR_FLOOR, window=30):
+    """Target heights (0..1) for n bars from recent levels, with automatic gain.
+
+    The newest sample drives the center bar; bars further out follow older samples, so a
+    syllable ripples outward. Heights are normalised to the recent peak so bars reach the
+    top at the speaker's own volume instead of depending on a fixed gain.
+    """
+    recent = list(levels)[-window:]
+    if not recent:
+        return [floor] * n
+    peak = max(max(recent), AGC_MIN_PEAK)
+    center = n // 2
+    out = []
+    for i in range(n):
+        lag = abs(i - center) * 2
+        lv = recent[-1 - lag] if len(recent) > lag else recent[0]
+        v = min(1.0, lv / peak) ** 0.8 * BAR_WEIGHTS[i % len(BAR_WEIGHTS)]
+        out.append(max(floor, v))
+    return out
+
+
+def smooth_bars(current, target, rise=0.55, fall=0.25):
+    """Ease bars toward their targets: quick to rise, slower to fall, so motion looks fluid."""
+    out = []
+    for c, t in zip(current, target):
+        k = rise if t > c else fall
+        out.append(c + (t - c) * k)
+    return out
 DEFAULT_BACKGROUND = (18 / 255, 18 / 255, 22 / 255)  # Near-black pill, the original look.
 
 
@@ -88,6 +123,7 @@ class IndicatorState:
     def __init__(self, gain: float = 6.0, capacity: int = 32):
         self.gain = gain
         self.levels: collections.deque = collections.deque(maxlen=capacity)
+        self.bars = [BAR_FLOOR] * N_BARS  # Smoothed display heights, advanced once per frame.
         self.state: str = IDLE
         self.mode: str = "cleanup"
         self.latency_text: str = ""
@@ -97,9 +133,15 @@ class IndicatorState:
     def push_level(self, rms: float) -> None:
         self.levels.append(min(1.0, max(0.0, rms * self.gain)))
 
+    def tick_bars(self):
+        """Advance the smoothed bar heights one frame (main thread, 30 Hz)."""
+        self.bars = smooth_bars(self.bars, bar_targets(self.levels))
+        return self.bars
+
     # State transitions
     def set_recording(self) -> None:
         self.state = RECORDING
+        self.bars = [BAR_FLOOR] * N_BARS
 
     def set_processing(self) -> None:
         self.state = PROCESSING
@@ -261,7 +303,7 @@ class OverlayPanel:
         when Flow started.
         """
         AppKit = self._AppKit
-        w, h = 200.0, 48.0
+        w, h = PILL_W, PILL_H
         screen = screen_under_point(AppKit.NSScreen.screens(), AppKit.NSEvent.mouseLocation())
         if screen is None:
             screen = AppKit.NSScreen.mainScreen() or (AppKit.NSScreen.screens() or [None])[0]
@@ -452,40 +494,35 @@ def _make_pill_view_class(AppKit, objc):
 
 
 def _draw_recording(st, w, h, ar, ag, ab, NSColor, NSBezierPath, NSMakeRect):
-    levels = list(st.levels)
-    n_bars = 24
-    pad_x = 20.0
-    pad_y = 6.0
-    bar_area_w = w - pad_x * 2
-    bar_w = max(2.0, bar_area_w / n_bars - 1)
-    bar_step = bar_area_w / n_bars
-    max_bar_h = h - pad_y * 2
-
-    while len(levels) < n_bars:
-        levels.insert(0, 0.0)
-    levels = levels[-n_bars:]
+    bars = st.tick_bars()
+    bar_w, gap = 4.0, 4.0
+    max_bar_h = h - 12.0
+    total_w = len(bars) * bar_w + (len(bars) - 1) * gap
+    dot_r = 3.5
+    dot_x = 12.0
+    # Bars centered in the space right of the live dot.
+    start_x = dot_x + dot_r * 2 + ((w - (dot_x + dot_r * 2)) - total_w) / 2.0
 
     NSColor.colorWithCalibratedRed_green_blue_alpha_(ar, ag, ab, 1.0).setFill()
-    for i, lv in enumerate(levels):
-        bar_h = max(2.0, lv * max_bar_h)
-        x = pad_x + i * bar_step
-        y = (h - bar_h) / 2.0
+    for i, lv in enumerate(bars):
+        bar_h = max(bar_w, lv * max_bar_h)
+        x = start_x + i * (bar_w + gap)
+        y = (h - bar_h) / 2.0  # Grows symmetrically up and down from the middle.
         NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
             NSMakeRect(x, y, bar_w, bar_h), bar_w / 2, bar_w / 2
         ).fill()
 
     # Red live dot
-    dot_r = 4.0
     NSColor.colorWithCalibratedRed_green_blue_alpha_(1.0, 0.2, 0.2, 1.0).setFill()
     NSBezierPath.bezierPathWithOvalInRect_(
-        NSMakeRect(8.0, h / 2.0 - dot_r, dot_r * 2, dot_r * 2)
+        NSMakeRect(dot_x, h / 2.0 - dot_r, dot_r * 2, dot_r * 2)
     ).fill()
 
 
 def _draw_pulsing_dots(fc, w, h, r, g, b, base_alpha, NSColor, NSBezierPath, NSMakeRect):
     n_dots = 3
-    dot_r = 5.0
-    spacing = 18.0
+    dot_r = 3.5
+    spacing = 14.0
     total = n_dots * dot_r * 2 + (n_dots - 1) * (spacing - dot_r * 2)
     start_x = (w - total) / 2.0
     phase = (fc // 10) % n_dots
