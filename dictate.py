@@ -80,6 +80,9 @@ def read_config(filename):
     accent = ind.get("accent", "#7C5CFF")
     if not re.fullmatch(r"#?[0-9A-Fa-f]{6}", accent):
         raise ValueError("indicator.accent must be a 6-digit hex color")
+    background = ind.get("background", "#121216")
+    if not re.fullmatch(r"#?[0-9A-Fa-f]{6}", background):
+        raise ValueError("indicator.background must be a 6-digit hex color")
     gain = ind.get("gain", 6.0)
     if isinstance(gain, bool) or not (isinstance(gain, (int, float)) and gain > 0):
         raise ValueError("indicator.gain must be a positive number")
@@ -706,7 +709,8 @@ def _run_live_with_overlay(cfg, services, stop):
     ind_cfg = cfg.get("indicator", {})
     accent = parse_hex(ind_cfg.get("accent", "#7C5CFF"))
     gain = ind_cfg.get("gain", 6.0)
-    panel = OverlayPanel(accent, gain)
+    background = parse_hex(ind_cfg.get("background", "#121216"))
+    panel = OverlayPanel(accent, gain, background_rgb=background)
 
     outcome = {}
 

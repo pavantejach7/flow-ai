@@ -39,5 +39,6 @@ log = "dictate.log"
 
 [indicator]
 enabled = true      # Show the floating recording pill while dictating.
-accent = "#5468FF"  # Infyva blue for dark surfaces (brand primary is #0115E8).
+accent = "#111111"      # Bars and dots. Black on the white pill; use "#5468FF" (Infyva blue) on a dark pill.
+background = "#FFFFFF"  # Pill fill. White; the original dark look is "#121216".
 gain = 6.0          # Mic-level-to-bar gain; higher = taller bars for quiet speech.

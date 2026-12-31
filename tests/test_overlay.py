@@ -321,5 +321,15 @@ class ShowVerifyTests(unittest.TestCase):
         self.assertEqual(panel.rebuilt, [])
 
 
+class ThemeTests(unittest.TestCase):
+    def test_white_is_light_and_dark_is_not(self):
+        self.assertTrue(ov.is_light((1.0, 1.0, 1.0)))
+        self.assertFalse(ov.is_light(ov.DEFAULT_BACKGROUND))
+
+    def test_error_background_follows_theme(self):
+        self.assertEqual(ov.error_background((1.0, 1.0, 1.0)), (1.0, 0.90, 0.90))
+        self.assertEqual(ov.error_background(ov.DEFAULT_BACKGROUND), (0.07, 0.04, 0.04))
+
+
 if __name__ == "__main__":
     unittest.main()

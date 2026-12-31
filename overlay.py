@@ -28,6 +28,18 @@ def pill_origin(screen_x, screen_y, screen_width, pill_width, bottom_margin=72.0
 
 
 SHOW_VERIFY_SECONDS = 0.25
+DEFAULT_BACKGROUND = (18 / 255, 18 / 255, 22 / 255)  # Near-black pill, the original look.
+
+
+def is_light(rgb):
+    """True for a light background (relative luminance > 0.5), e.g. a white pill."""
+    r, g, b = rgb
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) > 0.5
+
+
+def error_background(rgb):
+    """Pill fill while an error shows: a red tint that reads on both dark and light pills."""
+    return (1.0, 0.90, 0.90) if is_light(rgb) else (0.07, 0.04, 0.04)
 
 
 def panel_is_onscreen(panel):
@@ -119,7 +131,8 @@ class OverlayPanel:
 
     _gen = 0  # Show generation; see recording()/_hide_after_error().
 
-    def __init__(self, accent_rgb: tuple, gain: float = 6.0, capacity: int = 32):
+    def __init__(self, accent_rgb: tuple, gain: float = 6.0, capacity: int = 32,
+                 background_rgb: tuple = DEFAULT_BACKGROUND):
         # Deferred imports keep Part (a) import-clean and tests patchable.
         import AppKit
         import objc
@@ -131,6 +144,7 @@ class OverlayPanel:
 
         self.state = IndicatorState(gain=gain, capacity=capacity)
         self.accent_rgb = accent_rgb
+        self.background_rgb = background_rgb
         self._panel = None
         self._timer = None
         self._frame_counter = 0
@@ -413,10 +427,8 @@ def _make_pill_view_class(AppKit, objc):
             pill_path = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
                 NSMakeRect(0, 0, w, h), radius, radius
             )
-            if st.state == ERROR:
-                NSColor.colorWithCalibratedRed_green_blue_alpha_(0.07, 0.04, 0.04, 0.92).setFill()
-            else:
-                NSColor.colorWithCalibratedRed_green_blue_alpha_(18/255, 18/255, 22/255, 0.92).setFill()
+            br, bg_, bb = error_background(ind.background_rgb) if st.state == ERROR else ind.background_rgb
+            NSColor.colorWithCalibratedRed_green_blue_alpha_(br, bg_, bb, 0.92).setFill()
             pill_path.fill()
 
             # Border

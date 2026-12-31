@@ -54,8 +54,8 @@ Latency on an M5 is about 0.7–1.0 s from key release to pasted text.
 
 ## Recording indicator
 
-While Option is held, a dark pill (200×48 pt) appears at the bottom center of the screen with a red live dot and
-a waveform of Infyva-blue bars that follow the mic level; after release it shows three pulsing dots until the
+While Option is held, a pill (200×48 pt) appears at the bottom center of the screen with a red live dot and
+a waveform of bars that follow the mic level (colors configurable, white pill with black bars by default); after release it shows three pulsing dots until the
 text is pasted, flashes red on an error, and hides when idle. It is a non-activating floating `NSPanel`
 (`overlay.py`) that ignores the mouse, joins every Space and sits over full-screen apps. Configure it in
 `config.toml`:
@@ -63,7 +63,8 @@ text is pasted, flashes red on an error, and hides when idle. It is a non-activa
 ```toml
 [indicator]
 enabled = true      # false restores the original headless behavior
-accent = "#5468FF"  # 6-digit hex; Infyva blue for dark surfaces (brand primary #0115E8)
+accent = "#111111"      # bars and dots; 6-digit hex (Infyva blue "#5468FF" suits a dark pill)
+background = "#FFFFFF"  # pill fill; "#121216" is the original dark look
 gain = 6.0          # mic-level-to-bar gain; raise it if quiet speech barely moves the bars
 ```
 

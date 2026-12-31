@@ -245,7 +245,7 @@ class DictationTests(unittest.TestCase):
         cfg = d.read_config(d.ROOT / "config.toml")
         ind = cfg["indicator"]
         self.assertTrue(ind["enabled"])
-        self.assertEqual(ind["accent"], "#5468FF")
+        self.assertEqual(ind["accent"], "#111111")
         self.assertAlmostEqual(ind["gain"], 6.0)
 
     def _config_with(self, replacements):
@@ -263,12 +263,18 @@ class DictationTests(unittest.TestCase):
     def test_indicator_bad_accent_raises(self):
         for bad in ["#ZZZ", "#12345", "GGGGGG", ""]:
             with self.assertRaises(ValueError, msg=f"bad accent {bad!r}"):
-                d.read_config(self._config_with({'accent = "#5468FF"': f'accent = "{bad}"'}))
+                d.read_config(self._config_with({'accent = "#111111"': f'accent = "{bad}"'}))
 
     def test_indicator_bad_gain_raises(self):
         for bad in ["0", "-1", "0.0", "-0.5", "true"]:
             with self.assertRaises(ValueError, msg=f"bad gain {bad}"):
                 d.read_config(self._config_with({"gain = 6.0": f"gain = {bad}"}))
+
+    def test_indicator_background_validated(self):
+        cfg = d.read_config(d.ROOT / "config.toml")
+        self.assertEqual(cfg["indicator"]["background"], "#FFFFFF")
+        with self.assertRaises(ValueError):
+            d.read_config(self._config_with({'background = "#FFFFFF"': 'background = "white"'}))
 
     def test_negative_audio_thresholds_raise(self):
         for old, new in [("min_seconds = 0.20", "min_seconds = -1"),
